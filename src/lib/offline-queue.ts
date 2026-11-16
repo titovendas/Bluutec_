@@ -8,8 +8,15 @@ import {
   deleteCustomer,
   deleteOrder,
   findLegacyDuplicateOrder,
+  getOrder,
 } from "@/lib/sales.functions";
 import { formatCurrency } from "@/lib/sales-formatters";
+import {
+  getCachedOrder,
+  getCachedOrdersList,
+  saveCachedOrder,
+  saveCachedOrdersList,
+} from "@/lib/offline-orders";
 import {
   getOfflineCustomers,
   syncCustomers,
@@ -437,14 +444,45 @@ export async function listCustomersMerged(): Promise<any[]> {
  * online) com as edições/exclusões pendentes aplicadas por cima, mais os
  * pedidos criados offline.
  */
+/**
+ * Abre um pedido: primeiro o que está pendente neste aparelho; com internet,
+ * o do servidor (e guarda uma cópia); sem internet, a cópia guardada.
+ */
+export async function getOrderOfflineAware(id: string) {
+  const local = await getOrderForDisplay(id);
+  if (local) return local;
+
+  if (isOnlineNow()) {
+    try {
+      const fresh = await getOrder({ data: { id } });
+      void saveCachedOrder(id, { order: fresh.order, items: fresh.items });
+      return fresh;
+    } catch (err) {
+      const cached = await getCachedOrder(id);
+      if (cached) return cached;
+      throw err;
+    }
+  }
+
+  const cached = await getCachedOrder(id);
+  if (cached) return cached;
+  throw new Error(
+    "Este pedido ainda não foi baixado neste aparelho. Conecte-se à internet para abri-lo."
+  );
+}
+
 export async function listOrdersMerged(): Promise<any[]> {
   let base: any[] = [];
   if (isOnlineNow()) {
     try {
       base = await listOrders();
+      void saveCachedOrdersList(base);
     } catch {
-      base = [];
+      base = await getCachedOrdersList();
     }
+  } else {
+    // Sem internet: usa a cópia dos pedidos já salvos no servidor.
+    base = await getCachedOrdersList();
   }
 
   const pending = await getPendingOrderOps();

@@ -475,6 +475,53 @@ export const getOrder = createServerFn({ method: "GET" })
     };
   });
 
+// Pedidos mais recentes já com cliente, vendedor e itens — usado para guardar
+// uma cópia no aparelho e permitir ver pedidos salvos sem internet.
+export const listRecentOrdersFull = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) =>
+    z.object({ limit: z.number().int().min(1).max(200) }).parse(data)
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const { data: orders, error } = await supabase
+      .from("orders")
+      .select(
+        "*, customer:customers(id, name, document, phone, email, address, neighborhood, zip_code, city, state, price_table, customer_type), seller:sellers(id, name, phone, email)"
+      )
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(data.limit);
+    if (error) throw new Error(error.message);
+    const rows = (orders ?? []) as any[];
+    if (rows.length === 0) return [];
+
+    const { data: items, error: itemsError } = await supabase
+      .from("order_items")
+      .select("*")
+      .in(
+        "order_id",
+        rows.map((o) => o.id)
+      )
+      .order("code");
+    if (itemsError) throw new Error(itemsError.message);
+
+    const byOrder = new Map<string, any[]>();
+    for (const item of (items ?? []) as any[]) {
+      const list = byOrder.get(item.order_id) ?? [];
+      list.push(item);
+      byOrder.set(item.order_id, list);
+    }
+    return rows.map((order) => ({
+      order: {
+        ...order,
+        customer_name: order.customer?.name ?? null,
+        seller_name: order.seller?.name ?? null,
+      },
+      items: byOrder.get(order.id) ?? [],
+    }));
+  });
+
 export const upsertOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => orderSchema.parse(data))
