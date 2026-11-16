@@ -33,8 +33,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getOrder, updateOrderStatus, setOrderFactorySent } from "@/lib/sales.functions";
-import { getOrderForDisplay, queueOrderUpsert } from "@/lib/offline-queue";
+import { updateOrderStatus, setOrderFactorySent } from "@/lib/sales.functions";
+import { getOrderOfflineAware, queueOrderUpsert } from "@/lib/offline-queue";
 import {
   formatCurrency,
   formatDate,
@@ -74,11 +74,7 @@ function OrderDetailPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["order", id],
-    queryFn: async () => {
-      const local = await getOrderForDisplay(id);
-      if (local) return local;
-      return getOrder({ data: { id } });
-    },
+    queryFn: () => getOrderOfflineAware(id),
   });
 
   if (isLoading || !data) {

@@ -3,10 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { Lock, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getOrder, upsertOrder } from "@/lib/sales.functions";
+import { upsertOrder } from "@/lib/sales.functions";
 import {
   listCustomersMerged,
-  getOrderForDisplay,
+  getOrderOfflineAware,
   queueOrderUpsert,
   clearPendingOrderOpsFor,
 } from "@/lib/offline-queue";
@@ -40,11 +40,7 @@ function EditOrderPage() {
 
   const { data: orderData, isLoading: orderLoading } = useQuery({
     queryKey: ["order", id],
-    queryFn: async () => {
-      const local = await getOrderForDisplay(id);
-      if (local) return local;
-      return getOrder({ data: { id } });
-    },
+    queryFn: () => getOrderOfflineAware(id),
   });
   const { data: customers = [] } = useQuery({
     queryKey: ["customers"],
