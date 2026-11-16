@@ -151,6 +151,30 @@ export type Database = {
         }
         Relationships: []
       }
+      factory_templates: {
+        Row: {
+          content_base64: string
+          file_name: string
+          id: string
+          size_bytes: number
+          uploaded_at: string
+        }
+        Insert: {
+          content_base64: string
+          file_name: string
+          id?: string
+          size_bytes?: number
+          uploaded_at?: string
+        }
+        Update: {
+          content_base64?: string
+          file_name?: string
+          id?: string
+          size_bytes?: number
+          uploaded_at?: string
+        }
+        Relationships: []
+      }
       order_items: {
         Row: {
           catalog_product_id: string | null
@@ -243,6 +267,7 @@ export type Database = {
           client_ref: string | null
           created_at: string
           customer_id: string | null
+          factory_sent_at: string | null
           id: string
           ipi_total: number
           notes: string | null
@@ -263,6 +288,7 @@ export type Database = {
           client_ref?: string | null
           created_at?: string
           customer_id?: string | null
+          factory_sent_at?: string | null
           id?: string
           ipi_total?: number
           notes?: string | null
@@ -283,6 +309,7 @@ export type Database = {
           client_ref?: string | null
           created_at?: string
           customer_id?: string | null
+          factory_sent_at?: string | null
           id?: string
           ipi_total?: number
           notes?: string | null
