@@ -27,6 +27,26 @@ function readCachedUser(): User | null {
   }
 }
 
+/**
+ * Decide quem está logado depois de um evento de autenticação.
+ *
+ * Sem internet e com o token de acesso vencido (dura cerca de 1 hora), o
+ * Supabase não consegue renovar e avisa "sem sessão" (INITIAL_SESSION), mas
+ * continua com o login guardado no aparelho. Isso NÃO é sair: só um
+ * SIGNED_OUT de verdade (botão Sair ou login recusado pelo servidor) leva
+ * de volta para a tela de login.
+ */
+export function nextAuthUser(
+  previous: User | null,
+  event: string,
+  session: { user: User } | null,
+  cached: User | null
+): User | null {
+  if (session?.user) return session.user;
+  if (event === "SIGNED_OUT") return null;
+  return previous ?? cached;
+}
+
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,9 +88,9 @@ export function useAuth() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (mounted) {
-        setUser(session?.user ?? null);
+        setUser((previous) => nextAuthUser(previous, event, session, readCachedUser()));
         setLoading(false);
       }
     });
