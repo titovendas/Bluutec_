@@ -33,7 +33,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { updateOrderStatus, setOrderFactorySent } from "@/lib/sales.functions";
+import {
+  updateOrderStatus,
+  setOrderFactorySent,
+  revertOrderToQuote,
+} from "@/lib/sales.functions";
 import { getOrderOfflineAware, queueOrderUpsert } from "@/lib/offline-queue";
 import {
   formatCurrency,
@@ -71,6 +75,8 @@ function OrderDetailPage() {
   const [txtOpen, setTxtOpen] = useState(false);
   const [markingSent, setMarkingSent] = useState(false);
   const [buildingSheet, setBuildingSheet] = useState(false);
+  const [revertOpen, setRevertOpen] = useState(false);
+  const [reverting, setReverting] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["order", id],
@@ -87,17 +93,42 @@ function OrderDetailPage() {
 
   const { order, items } = data;
   const isConfirmed = order.status === "pedido";
-  const txt = isConfirmed ? buildOrderTxt(order, items) : "";
+  // TXT e planilha da fábrica também saem do orçamento (antes de confirmar),
+  // para a fábrica poder analisar descontos.
+  const txt = buildOrderTxt(order, items);
+  const filePrefix = isConfirmed ? "pedido" : "orcamento";
   const factorySentAt = ((order as any).factory_sent_at ?? null) as string | null;
   // Só dá para marcar o envio quando o pedido já está no servidor.
   const canMarkSent = isConfirmed && !(order as any).__pending && !id.startsWith("local-order-");
+  // Voltar para orçamento também só vale para pedido que já está no servidor.
+  const canRevert = canMarkSent;
+
+  const handleRevertToQuote = async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("Sem internet: voltar para orçamento precisa de conexão.");
+      return;
+    }
+    setReverting(true);
+    try {
+      await revertOrderToQuote({ data: { id } });
+      toast.success("Pedido voltou para orçamento. Já pode ser editado.");
+      setRevertOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["order", id] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível voltar para orçamento.");
+    } finally {
+      setReverting(false);
+    }
+  };
 
   const downloadTxt = () => {
     const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `pedido-${orderFileNumber(order)}.txt`;
+    link.download = `${filePrefix}-${orderFileNumber(order)}.txt`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -155,7 +186,7 @@ function OrderDetailPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `pedido-${orderFileNumber(order)}-fabrica.xlsx`;
+      link.download = `${filePrefix}-${orderFileNumber(order)}-fabrica.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -253,7 +284,8 @@ function OrderDetailPage() {
           <CheckCircle2 className="h-5 w-5 shrink-0" />
           <p className="text-sm">
             <strong>Pedido confirmado.</strong> Ele não pode mais ser
-            alterado. Baixe o PDF e a planilha da fábrica para enviar.
+            alterado. Baixe o PDF e a planilha da fábrica para enviar. Se
+            precisar mudar algo, use <strong>Voltar para orçamento</strong>.
           </p>
         </div>
       )}
@@ -335,15 +367,17 @@ function OrderDetailPage() {
           >
             <FileDown className="mr-2 h-4 w-4" /> Baixar PDF
           </Button>
-          {isConfirmed && (
-            <Button variant="outline" onClick={() => setTxtOpen(true)}>
-              <FileText className="mr-2 h-4 w-4" /> TXT do pedido
-            </Button>
-          )}
-          {isConfirmed && (
-            <Button variant="outline" onClick={downloadFactorySheet} disabled={buildingSheet}>
-              <FileSpreadsheet className="mr-2 h-4 w-4" />
-              {buildingSheet ? "Gerando..." : "Planilha da fábrica"}
+          <Button variant="outline" onClick={() => setTxtOpen(true)}>
+            <FileText className="mr-2 h-4 w-4" />
+            {isConfirmed ? "TXT do pedido" : "TXT do orçamento"}
+          </Button>
+          <Button variant="outline" onClick={downloadFactorySheet} disabled={buildingSheet}>
+            <FileSpreadsheet className="mr-2 h-4 w-4" />
+            {buildingSheet ? "Gerando..." : "Planilha da fábrica"}
+          </Button>
+          {canRevert && (
+            <Button variant="outline" onClick={() => setRevertOpen(true)}>
+              <Undo2 className="mr-2 h-4 w-4" /> Voltar para orçamento
             </Button>
           )}
           {!isConfirmed && (
@@ -511,10 +545,31 @@ function OrderDetailPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={revertOpen} onOpenChange={setRevertOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Voltar para orçamento</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Este pedido volta a ser um <strong>orçamento</strong> e poderá ser
+            editado de novo. A marcação de "enviado à fábrica" será removida.
+            Depois de ajustar, confirme o pedido outra vez.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRevertOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleRevertToQuote} disabled={reverting}>
+              {reverting ? "Voltando..." : "Voltar para orçamento"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={txtOpen} onOpenChange={setTxtOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>TXT do Pedido</DialogTitle>
+            <DialogTitle>{isConfirmed ? "TXT do Pedido" : "TXT do Orçamento"}</DialogTitle>
           </DialogHeader>
           <pre className="max-h-64 overflow-auto rounded-md bg-slate-900 p-4 font-mono text-sm text-slate-50">
             {txt || "Sem itens."}
