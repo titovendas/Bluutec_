@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, Trash2, ArrowLeft, Minus } from "lucide-react";
+import { toast } from "sonner";
+import { Plus, Search, Trash2, ArrowLeft, Minus, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -275,15 +276,28 @@ export function OrderForm({
 
   const handleConfirmAdd = () => {
     if (!selectedProduct) return;
-    addProduct(
-      selectedProduct,
-      roundToPackage(selectedQty, selectedProduct.package_qty)
+    const quantityToAdd = roundToPackage(selectedQty, selectedProduct.package_qty);
+    // Item repetido: não cria outra linha, soma na que já existe — e avisa.
+    const existingIndex = items.findIndex(
+      (i) => i.catalog_product_id === selectedProduct.id
     );
+    if (existingIndex >= 0) {
+      const total = items[existingIndex]!.quantity + quantityToAdd;
+      toast.warning(
+        `Item repetido: o ${selectedProduct.code} já estava no orçamento (Item ${existingIndex + 1}). A quantidade foi somada e agora é ${total}.`
+      );
+    }
+    addProduct(selectedProduct, quantityToAdd);
     setSelectedProduct(null);
     setSelectedQty(1);
     setSearch("");
     setPickerOpen(false);
   };
+
+  // Se o produto escolhido já está no orçamento, mostra aviso antes de somar.
+  const selectedExistingIndex = selectedProduct
+    ? items.findIndex((i) => i.catalog_product_id === selectedProduct.id)
+    : -1;
 
   const closePicker = () => {
     setPickerOpen(false);
@@ -825,6 +839,25 @@ export function OrderForm({
                 </p>
               )}
 
+              {selectedExistingIndex >= 0 && (
+                <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    <strong>Item repetido.</strong> Este produto já está no
+                    orçamento (Item {selectedExistingIndex + 1}, quantidade{" "}
+                    {items[selectedExistingIndex]!.quantity}). Se continuar, a
+                    quantidade será somada:{" "}
+                    <strong>
+                      {items[selectedExistingIndex]!.quantity} +{" "}
+                      {roundToPackage(selectedQty, selectedProduct.package_qty)} ={" "}
+                      {items[selectedExistingIndex]!.quantity +
+                        roundToPackage(selectedQty, selectedProduct.package_qty)}
+                    </strong>
+                    .
+                  </p>
+                </div>
+              )}
+
               <p className="text-center text-sm text-muted-foreground">
                 Subtotal:{" "}
                 <span className="font-medium text-foreground">
@@ -841,7 +874,9 @@ export function OrderForm({
               </p>
 
               <Button type="button" onClick={handleConfirmAdd} className="w-full">
-                Adicionar ao pedido
+                {selectedExistingIndex >= 0
+                  ? `Somar ao Item ${selectedExistingIndex + 1}`
+                  : "Adicionar ao pedido"}
               </Button>
             </>
           ) : (
@@ -881,6 +916,9 @@ export function OrderForm({
                       ipi_percent: Number(p.ipi_percent ?? 0),
                       st_percent: Number(p.st_percent ?? 0),
                     });
+                    const inOrderIndex = items.findIndex(
+                      (i) => i.catalog_product_id === p.id
+                    );
                     return (
                     <div
                       key={p.id}
@@ -908,6 +946,12 @@ export function OrderForm({
                             <> · cx {p.package_qty}un</>
                           )}
                         </p>
+                        {inOrderIndex >= 0 && (
+                          <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                            Já está no orçamento · Item {inOrderIndex + 1} ·{" "}
+                            {items[inOrderIndex]!.quantity} un
+                          </p>
+                        )}
                       </div>
                       <div className="shrink-0 whitespace-nowrap text-right text-sm font-semibold">
                         {formatCurrency(
