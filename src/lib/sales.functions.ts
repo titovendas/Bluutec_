@@ -1432,6 +1432,27 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     return { success: true };
   });
 
+// Volta um pedido confirmado para orçamento (permite editar de novo). Também
+// limpa a marcação de "enviado à fábrica", que deixa de valer.
+export const revertOrderToQuote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ id: z.string().uuid() }).parse(data))
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const { data: rows, error } = await (supabase as any)
+      .from("orders")
+      .update({ status: "orcamento", factory_sent_at: null })
+      .eq("id", data.id)
+      .eq("user_id", userId)
+      .eq("status", "pedido")
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!rows || rows.length === 0) {
+      throw new Error("Este pedido não está confirmado.");
+    }
+    return { success: true };
+  });
+
 // Marca (ou desmarca) que o pedido confirmado já foi enviado para a fábrica.
 // É um controle manual: o sistema não sabe se o e-mail saiu, quem avisa é o
 // usuário.
