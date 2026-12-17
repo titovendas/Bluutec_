@@ -253,6 +253,9 @@ export async function generateOrderPdf(order: any, items: any[]) {
     styles: { fontSize: 8, cellPadding: { top: 4, bottom: 4, left: 3, right: 3 }, valign: "middle" },
     headStyles: { fillColor: BRAND_COLOR, textColor: 255, halign: "center", fontSize: 7.5 },
     margin: { left: 40, right: 40 },
+    // Nunca corta uma linha de item entre duas páginas: se não couber
+    // inteira embaixo, a linha toda vai para a página seguinte.
+    rowPageBreak: "avoid",
     columnStyles: colStyles,
     didDrawCell: (data: any) => {
       if (data.section === "body" && data.column.index === 1) {
