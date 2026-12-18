@@ -6,7 +6,29 @@ import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-const Select = SelectPrimitive.Root;
+/**
+ * Seletor com uma proteção contra um defeito do componente base (Radix, versão
+ * 2.3.x): quando o valor é preenchido por código DEPOIS de o campo aparecer
+ * (ex.: tela de editar orçamento carregando a política gravada), o componente
+ * avisa "valor vazio" por engano e o campo é zerado sozinho.
+ * Nenhum item do seletor tem valor vazio, então um aviso vazio nunca é uma
+ * escolha de verdade e é ignorado.
+ */
+const Select = ({
+  onValueChange,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Root>) => (
+  <SelectPrimitive.Root
+    {...props}
+    onValueChange={
+      onValueChange
+        ? (value: string) => {
+            if (value !== "") onValueChange(value);
+          }
+        : undefined
+    }
+  />
+);
 
 const SelectGroup = SelectPrimitive.Group;
 
